@@ -36,7 +36,6 @@
       gap: 10px;
     }
 
-    /* En pantallas grandes (PC/tablet) mantiene proporción cómoda de app */
     @media (min-width: 520px) {
       .mobile-shell {
         max-width: 460px;
@@ -75,6 +74,15 @@
       padding: 4px 10px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: all 0.25s ease;
+    }
+
+    .badge-tope.modo-ahorro {
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.55);
+      font-weight: 800;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
     }
 
     .badge-ahorro {
@@ -100,7 +108,7 @@
       box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.75);
     }
 
-  .progress-bar {
+    .progress-bar {
       position: absolute;
       top: 0;
       left: 0;
@@ -200,6 +208,7 @@
       align-items: center;
       border-bottom: 1px solid #e2e8f0;
       background-color: #f1f5f9;
+      flex-shrink: 0;
     }
 
     .half-left .folio-header {
@@ -215,33 +224,71 @@
       font-weight: 900;
     }
 
-    .folio-textarea {
+    .editor-stack {
+      position: relative;
       flex: 1;
+      min-height: 0;
       width: 100%;
-      border: none;
-      outline: none;
-      resize: none;
-      padding: 12px;
-      font-size: 16px;
-      font-weight: 500;
-      line-height: 28px;
-      color: #0f172a;
       background-color: #fdfcf8;
       background-image: linear-gradient(to bottom, transparent 27px, #e2e8f0 28px);
       background-size: 100% 28px;
+      overflow: hidden;
+    }
+
+    .color-backdrop,
+    .folio-textarea {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      padding: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 28px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-y: auto;
+    }
+
+    .color-backdrop {
+      color: #0f172a;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .color-backdrop .col-green {
+      color: #059669;
+      font-weight: 800;
+    }
+
+    .color-backdrop .col-red {
+      color: #dc2626;
+      font-weight: 800;
+    }
+
+    .folio-textarea {
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: transparent;
+      caret-color: #0f172a;
+      z-index: 2;
     }
 
     .folio-textarea::placeholder {
       color: #94a3b8;
       font-size: 14px;
+      font-weight: 400;
     }
 
     /* PANEL INFERIOR */
     .bottom-bar {
       flex-shrink: 0;
       display: grid;
-      grid-template-columns: 1.4fr 0.6fr;
-      gap: 10px;
+      grid-template-columns: 1.2fr 0.65fr 0.65fr;
+      gap: 8px;
     }
 
     .input-number {
@@ -250,8 +297,8 @@
       background-color: #1e293b;
       border: 2px solid rgba(255, 255, 255, 0.14);
       border-radius: 14px;
-      padding: 0 14px;
-      font-size: 22px;
+      padding: 0 12px;
+      font-size: 20px;
       font-weight: 800;
       color: #ffffff;
       outline: none;
@@ -261,20 +308,22 @@
       border-color: #10b981;
     }
 
-    .btn-reset {
+    .btn-reset,
+    .btn-next {
       height: 50px;
       background: linear-gradient(135deg, #3b82f6, #2563eb);
       color: #ffffff;
       border: none;
       border-radius: 14px;
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 800;
       cursor: pointer;
       box-shadow: 0 4px 15px rgba(37, 99, 235, 0.35);
       transition: transform 0.1s ease;
     }
 
-    .btn-reset:active {
+    .btn-reset:active,
+    .btn-next:active {
       transform: scale(0.96);
     }
   </style>
@@ -284,7 +333,7 @@
     <!-- ARRIBA: Barra de progreso + Botones + y - -->
     <div class="top-card">
       <div class="status-bar">
-        <span id="badgeTope" class="badge-tope">Tope barra: 0</span>
+        <span id="badgeTope" class="badge-tope">Total: 0</span>
         <span id="badgeAhorro" class="badge-ahorro">Ahorro: +0</span>
       </div>
 
@@ -306,7 +355,10 @@
           <span>SUMA (+)</span>
           <span id="subLeft" class="subtotal">0</span>
         </div>
-        <textarea id="txtLeft" class="folio-textarea" placeholder="300&#10;100 comida"></textarea>
+        <div class="editor-stack">
+          <div id="backdropLeft" class="color-backdrop"></div>
+          <textarea id="txtLeft" class="folio-textarea" placeholder="200&#10;200&#10;200"></textarea>
+        </div>
       </div>
 
       <div class="folio-divider"></div>
@@ -316,14 +368,18 @@
           <span>RESTA (−)</span>
           <span id="subRight" class="subtotal">0</span>
         </div>
-        <textarea id="txtRight" class="folio-textarea" placeholder="200&#10;50 taxi"></textarea>
+        <div class="editor-stack">
+          <div id="backdropRight" class="color-backdrop"></div>
+          <textarea id="txtRight" class="folio-textarea" placeholder="100&#10;-&#10;100&#10;100"></textarea>
+        </div>
       </div>
     </div>
 
-    <!-- ABAJO: Recuadro numérico + Reset -->
+    <!-- ABAJO: Recuadro numérico + Reset + Next -->
     <div class="bottom-bar">
       <input id="numInput" class="input-number" type="number" inputmode="decimal" placeholder="0" step="any" />
       <button id="btnReset" class="btn-reset" type="button">Reset</button>
+      <button id="btnNext" class="btn-next" type="button">Next</button>
     </div>
   </div>
 
@@ -331,6 +387,8 @@
     (function () {
       const txtLeft = document.getElementById("txtLeft");
       const txtRight = document.getElementById("txtRight");
+      const backdropLeft = document.getElementById("backdropLeft");
+      const backdropRight = document.getElementById("backdropRight");
       const subLeft = document.getElementById("subLeft");
       const subRight = document.getElementById("subRight");
       const progressBar = document.getElementById("progressBar");
@@ -341,18 +399,71 @@
       const btnAdd = document.getElementById("btnAdd");
       const btnSub = document.getElementById("btnSub");
       const btnReset = document.getElementById("btnReset");
+      const btnNext = document.getElementById("btnNext");
 
-      const KEY = "app_folio_v4";
+      const KEY = "app_folio_v7";
       let topeMax = 0;
+      let baselineTotal = 0;
 
       function fmt(n) {
         return Number.isInteger(n) ? String(n) : n.toFixed(2);
       }
 
+      function parseNum(str) {
+        return parseFloat(String(str).replace(",", "."));
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      function getDashIndices(lines) {
+        const idxList = [];
+        lines.forEach((line, idx) => {
+          const clean = line.replace(/§[GR]§/g, "");
+          if (clean.includes("-")) idxList.push(idx);
+        });
+        return idxList;
+      }
+
+      function getActiveRightRange(lines) {
+        const dashes = getDashIndices(lines);
+        if (dashes.length === 0) return null;
+        if (dashes.length === 1) return { start: 0, end: dashes[0] };
+        return { start: dashes[dashes.length - 2] + 1, end: dashes[dashes.length - 1] };
+      }
+
       function sumarNumeros(texto) {
-        const nums = texto.match(/\d+(?:[.,]\d+)?/g);
+        const clean = texto.replace(/§[GR]§/g, "");
+        const nums = clean.match(/\d+(?:[.,]\d+)?/g);
         if (!nums) return 0;
-        return nums.reduce((acc, s) => acc + parseFloat(s.replace(",", ".")), 0);
+        return nums.reduce((acc, s) => acc + parseNum(s), 0);
+      }
+
+      function renderBackdrop(target, text) {
+        const lines = text.split("\n");
+        const html = lines.map((line) => {
+          if (line.startsWith("§G§")) {
+            return `<span class="col-green">${escapeHtml(line.slice(3))}</span>`;
+          }
+          if (line.startsWith("§R§")) {
+            return `<span class="col-red">${escapeHtml(line.slice(3))}</span>`;
+          }
+          const sideRed = line.match(/^(.*?\s+)§R§(\d+(?:[.,]\d+)?)(.*)$/);
+          if (sideRed) {
+            return `${escapeHtml(sideRed[1])}<span class="col-red">${escapeHtml(sideRed[2])}</span>${escapeHtml(sideRed[3])}`;
+          }
+          return escapeHtml(line);
+        });
+        target.innerHTML = html.join("<br>") + "<br>";
+      }
+
+      function syncScroll(textarea, backdrop) {
+        backdrop.scrollTop = textarea.scrollTop;
+        backdrop.scrollLeft = textarea.scrollLeft;
       }
 
       function guardar() {
@@ -360,43 +471,93 @@
           localStorage.setItem(KEY, JSON.stringify({
             left: txtLeft.value,
             right: txtRight.value,
-            topeMax: topeMax
+            topeMax: topeMax,
+            baselineTotal: baselineTotal
           }));
         } catch (e) {}
       }
 
       function actualizar(fijarTope) {
-        const izq = sumarNumeros(txtLeft.value);
-        const der = sumarNumeros(txtRight.value);
-        const total = izq - der;
+        renderBackdrop(backdropLeft, txtLeft.value);
+        renderBackdrop(backdropRight, txtRight.value);
 
-        subLeft.textContent = fmt(izq);
-        subRight.textContent = fmt(der);
-        progressValue.textContent = fmt(total);
+        const leftLines = txtLeft.value.split("\n");
+        const rightLines = txtRight.value.split("\n");
 
-        if (fijarTope) {
-          topeMax = total > 0 ? total : 0;
+        // Total real de toda la hoja: SUMA menos RESTA (todos los números libres)
+        const izqCompleta = sumarNumeros(txtLeft.value);
+        const derCompleta = sumarNumeros(txtRight.value);
+        const totalCompleto = izqCompleta - derCompleta;
+
+        subLeft.textContent = fmt(izqCompleta);
+
+        const activeRange = getActiveRightRange(rightLines);
+        let valorBarra = 0;
+
+        if (activeRange) {
+          let presupuestoBloque = 0;
+          let gastosRojosBloque = 0;
+
+          for (let i = activeRange.start; i < activeRange.end; i++) {
+            const line = rightLines[i];
+            const compressedMatch = line.match(/^\s*(\d+(?:[.,]\d+)?)\s+§R§(\d+(?:[.,]\d+)?)\s*$/);
+            if (compressedMatch) {
+              presupuestoBloque += parseNum(compressedMatch[1]);
+              gastosRojosBloque += parseNum(compressedMatch[2]);
+            } else if (line.startsWith("§R§")) {
+              gastosRojosBloque += sumarNumeros(line);
+            } else {
+              presupuestoBloque += sumarNumeros(line);
+            }
+          }
+
+          let ingresosVerdes = 0;
+          leftLines.forEach((line) => {
+            if (line.startsWith("§G§")) {
+              ingresosVerdes += sumarNumeros(line);
+            }
+          });
+
+          subRight.textContent = fmt(presupuestoBloque);
+          valorBarra = presupuestoBloque - gastosRojosBloque + ingresosVerdes;
+        } else {
+          subRight.textContent = fmt(derCompleta);
+          valorBarra = totalCompleto;
         }
 
-        badgeTope.textContent = "Tope barra: " + fmt(topeMax);
+        progressValue.textContent = fmt(valorBarra);
+
+        if (fijarTope) {
+          topeMax = valorBarra > 0 ? valorBarra : 0;
+          baselineTotal = totalCompleto;
+        }
+
+        // Estrella + verde en Total y cálculo de Ahorro con el sobrante cuando totalCompleto supera baselineTotal
+        let ahorro = 0;
+        if (baselineTotal > 0 && totalCompleto > baselineTotal) {
+          ahorro = totalCompleto - baselineTotal;
+          badgeTope.textContent = "Total: " + fmt(totalCompleto) + " ★";
+          badgeTope.classList.add("modo-ahorro");
+        } else {
+          badgeTope.textContent = "Total: " + fmt(totalCompleto);
+          badgeTope.classList.remove("modo-ahorro");
+        }
 
         let pct = 0;
-        let ahorro = 0;
 
-        if (total <= 0) {
+        if (valorBarra <= 0) {
           pct = 0;
         } else if (topeMax > 0) {
-          if (total > topeMax) {
+          if (valorBarra > topeMax) {
             pct = 100;
-            ahorro = total - topeMax;
           } else {
-            pct = (total / topeMax) * 100;
+            pct = (valorBarra / topeMax) * 100;
           }
         } else {
           pct = 0;
         }
 
-     if (total < 0) {
+        if (valorBarra < 0) {
           progressBar.style.width = "100%";
           progressBar.style.background = "linear-gradient(90deg, #002E5D, #2774AE)";
         } else {
@@ -418,20 +579,69 @@
         const val = numInput.value.trim();
         if (!val || isNaN(Number(val))) return;
 
-        const destino = lado === "izq" ? txtLeft : txtRight;
-        destino.value = destino.value.trim()
-          ? destino.value.trim() + "\n" + val
-          : val;
+        if (lado === "izq") {
+          const newLine = `§G§${val}`;
+          txtLeft.value = txtLeft.value.trim() ? `${txtLeft.value}\n${newLine}` : newLine;
+        } else {
+          const newLine = `§R§${val}`;
+          const lines = txtRight.value.split("\n");
+          const dashes = getDashIndices(lines);
+
+          if (dashes.length > 0) {
+            const insertAt = dashes[dashes.length - 1];
+            lines.splice(insertAt, 0, newLine);
+            txtRight.value = lines.join("\n");
+          } else {
+            txtRight.value = txtRight.value.trim() ? `${txtRight.value}\n${newLine}` : newLine;
+          }
+        }
 
         numInput.value = "";
         actualizar(false);
       }
 
+      function procesarNext() {
+        const lines = txtRight.value.split("\n");
+        const range = getActiveRightRange(lines);
+        if (!range) return;
+
+        let sumaRojos = 0;
+        let targetBaseIdx = -1;
+        const indicesAEliminar = new Set();
+
+        for (let i = range.start; i < range.end; i++) {
+          const line = lines[i];
+          const compressedMatch = line.match(/^\s*(\d+(?:[.,]\d+)?)\s+§R§(\d+(?:[.,]\d+)?)\s*$/);
+          if (compressedMatch) {
+            sumaRojos += parseNum(compressedMatch[2]);
+            if (targetBaseIdx === -1) targetBaseIdx = i;
+          } else if (line.startsWith("§R§")) {
+            sumaRojos += sumarNumeros(line);
+            indicesAEliminar.add(i);
+          } else if (line.trim() !== "" && targetBaseIdx === -1) {
+            targetBaseIdx = i;
+          }
+        }
+
+        if (sumaRojos <= 0 || targetBaseIdx === -1) return;
+
+        const baseClean = lines[targetBaseIdx].replace(/\s+§R§.*$/, "").trim();
+        lines[targetBaseIdx] = `${baseClean}  §R§${fmt(sumaRojos)}`;
+
+        const resultLines = lines.filter((_, idx) => !indicesAEliminar.has(idx));
+        txtRight.value = resultLines.join("\n");
+        actualizar(false);
+      }
+
       txtLeft.addEventListener("input", function () { actualizar(false); });
       txtRight.addEventListener("input", function () { actualizar(false); });
+      txtLeft.addEventListener("scroll", function () { syncScroll(txtLeft, backdropLeft); });
+      txtRight.addEventListener("scroll", function () { syncScroll(txtRight, backdropRight); });
+
       btnAdd.addEventListener("click", function () { operarDesdeTeclado("izq"); });
       btnSub.addEventListener("click", function () { operarDesdeTeclado("der"); });
       btnReset.addEventListener("click", function () { actualizar(true); });
+      btnNext.addEventListener("click", procesarNext);
 
       try {
         const saved = JSON.parse(localStorage.getItem(KEY));
@@ -439,6 +649,7 @@
           txtLeft.value = saved.left || "";
           txtRight.value = saved.right || "";
           topeMax = typeof saved.topeMax === "number" ? saved.topeMax : 0;
+          baselineTotal = typeof saved.baselineTotal === "number" ? saved.baselineTotal : 0;
         }
       } catch (e) {}
 
