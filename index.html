@@ -401,9 +401,13 @@
       const btnReset = document.getElementById("btnReset");
       const btnNext = document.getElementById("btnNext");
 
-      const KEY = "app_folio_v7";
+      const KEY = "app_folio_v13";
       let topeMax = 0;
-      let baselineTotal = 0;
+      let totalFijado = 0;
+      let totalActual = 0;
+      let ahorroAcumulado = 0;
+      let tieneFijacion = false;
+      let ultimaSumaIzq = 0;
 
       function fmt(n) {
         return Number.isInteger(n) ? String(n) : n.toFixed(2);
@@ -443,6 +447,40 @@
         return nums.reduce((acc, s) => acc + parseNum(s), 0);
       }
 
+      function hojaCompletamenteVacia() {
+        const cleanLeft = txtLeft.value.replace(/§[GR]§/g, "").trim();
+        const cleanRight = txtRight.value.replace(/§[GR]§/g, "").trim();
+        return !/\d/.test(cleanLeft) && !/\d/.test(cleanRight);
+      }
+
+      function resetearTodoPorCompleto() {
+        txtLeft.value = "";
+        txtRight.value = "";
+        numInput.value = "";
+        topeMax = 0;
+        totalFijado = 0;
+        totalActual = 0;
+        ahorroAcumulado = 0;
+        tieneFijacion = false;
+        ultimaSumaIzq = 0;
+
+        renderBackdrop(backdropLeft, "");
+        renderBackdrop(backdropRight, "");
+        subLeft.textContent = "0";
+        subRight.textContent = "0";
+        progressValue.textContent = "0";
+        progressBar.style.width = "0%";
+        progressBar.style.background = "linear-gradient(90deg, #021B79 0%, #0575E6 55%, #00c6fb 100%)";
+        badgeTope.textContent = "Total: 0";
+        badgeTope.classList.remove("modo-ahorro");
+        badgeAhorro.textContent = "Ahorro: +0";
+        badgeAhorro.style.display = "none";
+
+        try {
+          localStorage.removeItem(KEY);
+        } catch (e) {}
+      }
+
       function renderBackdrop(target, text) {
         const lines = text.split("\n");
         const html = lines.map((line) => {
@@ -472,89 +510,65 @@
             left: txtLeft.value,
             right: txtRight.value,
             topeMax: topeMax,
-            baselineTotal: baselineTotal
+            totalFijado: totalFijado,
+            totalActual: totalActual,
+            ahorroAcumulado: ahorroAcumulado,
+            tieneFijacion: tieneFijacion,
+            ultimaSumaIzq: ultimaSumaIzq
           }));
         } catch (e) {}
       }
 
-      function actualizar(fijarTope) {
-        renderBackdrop(backdropLeft, txtLeft.value);
-        renderBackdrop(backdropRight, txtRight.value);
-
-        const leftLines = txtLeft.value.split("\n");
-        const rightLines = txtRight.value.split("\n");
-
-        // Total real de toda la hoja: SUMA menos RESTA (todos los números libres)
-        const izqCompleta = sumarNumeros(txtLeft.value);
-        const derCompleta = sumarNumeros(txtRight.value);
-        const totalCompleto = izqCompleta - derCompleta;
-
-        subLeft.textContent = fmt(izqCompleta);
-
+      function calcularValorBarra(leftLines, rightLines, derCompleta, totalHoja) {
         const activeRange = getActiveRightRange(rightLines);
-        let valorBarra = 0;
+        if (!activeRange) {
+          return { valorBarra: totalHoja, subDer: derCompleta };
+        }
 
-        if (activeRange) {
-          let presupuestoBloque = 0;
-          let gastosRojosBloque = 0;
+        let presupuestoBloque = 0;
+        let gastosRojosBloque = 0;
 
-          for (let i = activeRange.start; i < activeRange.end; i++) {
-            const line = rightLines[i];
-            const compressedMatch = line.match(/^\s*(\d+(?:[.,]\d+)?)\s+§R§(\d+(?:[.,]\d+)?)\s*$/);
-            if (compressedMatch) {
-              presupuestoBloque += parseNum(compressedMatch[1]);
-              gastosRojosBloque += parseNum(compressedMatch[2]);
-            } else if (line.startsWith("§R§")) {
-              gastosRojosBloque += sumarNumeros(line);
-            } else {
-              presupuestoBloque += sumarNumeros(line);
-            }
+        for (let i = activeRange.start; i < activeRange.end; i++) {
+          const line = rightLines[i];
+          const compressedMatch = line.match(/^\s*(\d+(?:[.,]\d+)?)\s+§R§(\d+(?:[.,]\d+)?)\s*$/);
+          if (compressedMatch) {
+            presupuestoBloque += parseNum(compressedMatch[1]);
+            gastosRojosBloque += parseNum(compressedMatch[2]);
+          } else if (line.startsWith("§R§")) {
+            gastosRojosBloque += sumarNumeros(line);
+          } else {
+            presupuestoBloque += sumarNumeros(line);
           }
-
-          let ingresosVerdes = 0;
-          leftLines.forEach((line) => {
-            if (line.startsWith("§G§")) {
-              ingresosVerdes += sumarNumeros(line);
-            }
-          });
-
-          subRight.textContent = fmt(presupuestoBloque);
-          valorBarra = presupuestoBloque - gastosRojosBloque + ingresosVerdes;
-        } else {
-          subRight.textContent = fmt(derCompleta);
-          valorBarra = totalCompleto;
         }
 
-        progressValue.textContent = fmt(valorBarra);
+        let ingresosVerdes = 0;
+        leftLines.forEach((line) => {
+          if (line.startsWith("§G§")) {
+            ingresosVerdes += sumarNumeros(line);
+          }
+        });
 
-        if (fijarTope) {
-          topeMax = valorBarra > 0 ? valorBarra : 0;
-          baselineTotal = totalCompleto;
+        return {
+          valorBarra: presupuestoBloque - gastosRojosBloque + ingresosVerdes,
+          subDer: presupuestoBloque
+        };
+      }
+
+      function sincronizarAhorroConTotal() {
+        if (!tieneFijacion || totalActual <= totalFijado) {
+          ahorroAcumulado = 0;
+          return;
         }
+        // Refleja de forma consistente el exceso real por encima del total fijado
+        ahorroAcumulado = totalActual - totalFijado;
+      }
 
-        // Estrella + verde en Total y cálculo de Ahorro con el sobrante cuando totalCompleto supera baselineTotal
-        let ahorro = 0;
-        if (baselineTotal > 0 && totalCompleto > baselineTotal) {
-          ahorro = totalCompleto - baselineTotal;
-          badgeTope.textContent = "Total: " + fmt(totalCompleto) + " ★";
-          badgeTope.classList.add("modo-ahorro");
-        } else {
-          badgeTope.textContent = "Total: " + fmt(totalCompleto);
-          badgeTope.classList.remove("modo-ahorro");
-        }
-
+      function actualizarUI(valorBarra) {
         let pct = 0;
-
         if (valorBarra <= 0) {
           pct = 0;
         } else if (topeMax > 0) {
-          if (valorBarra > topeMax) {
-            pct = 100;
-          } else {
-            pct = (valorBarra / topeMax) * 100;
-          }
-        } else {
-          pct = 0;
+          pct = valorBarra > topeMax ? 100 : (valorBarra / topeMax) * 100;
         }
 
         if (valorBarra < 0) {
@@ -565,14 +579,67 @@
           progressBar.style.background = "linear-gradient(90deg, #021B79, #0575E6, #00c6fb)";
         }
 
-        if (ahorro > 0) {
-          badgeAhorro.textContent = "Ahorro: +" + fmt(ahorro);
+        const tieneEstrella = tieneFijacion && totalActual > totalFijado;
+        if (tieneEstrella) {
+          badgeTope.textContent = "Total: " + fmt(totalActual) + " ★";
+          badgeTope.classList.add("modo-ahorro");
+        } else {
+          badgeTope.textContent = "Total: " + fmt(totalActual);
+          badgeTope.classList.remove("modo-ahorro");
+        }
+
+        if (tieneEstrella && ahorroAcumulado > 0) {
+          badgeAhorro.textContent = "Ahorro: +" + fmt(ahorroAcumulado);
           badgeAhorro.style.display = "inline-block";
         } else {
           badgeAhorro.style.display = "none";
         }
 
         guardar();
+      }
+
+      function actualizar(fijarTope) {
+        if (fijarTope && hojaCompletamenteVacia()) {
+          resetearTodoPorCompleto();
+          return;
+        }
+
+        renderBackdrop(backdropLeft, txtLeft.value);
+        renderBackdrop(backdropRight, txtRight.value);
+
+        const leftLines = txtLeft.value.split("\n");
+        const rightLines = txtRight.value.split("\n");
+
+        const izqCompleta = sumarNumeros(txtLeft.value);
+        const derCompleta = sumarNumeros(txtRight.value);
+        const totalHoja = izqCompleta - derCompleta;
+
+        subLeft.textContent = fmt(izqCompleta);
+
+        const { valorBarra, subDer } = calcularValorBarra(leftLines, rightLines, derCompleta, totalHoja);
+        subRight.textContent = fmt(subDer);
+        progressValue.textContent = fmt(valorBarra);
+
+        if (fijarTope) {
+          topeMax = valorBarra > 0 ? valorBarra : 0;
+          totalActual = totalHoja;
+          totalFijado = totalHoja;
+          ahorroAcumulado = 0;
+          tieneFijacion = true;
+          ultimaSumaIzq = izqCompleta;
+        } else if (!tieneFijacion) {
+          totalActual = totalHoja;
+          ultimaSumaIzq = izqCompleta;
+        } else {
+          const diffIzq = izqCompleta - ultimaSumaIzq;
+          if (diffIzq !== 0) {
+            totalActual = totalActual + diffIzq;
+            ultimaSumaIzq = izqCompleta;
+            sincronizarAhorroConTotal();
+          }
+        }
+
+        actualizarUI(valorBarra);
       }
 
       function operarDesdeTeclado(lado) {
@@ -630,7 +697,36 @@
 
         const resultLines = lines.filter((_, idx) => !indicesAEliminar.has(idx));
         txtRight.value = resultLines.join("\n");
-        actualizar(false);
+
+        renderBackdrop(backdropLeft, txtLeft.value);
+        renderBackdrop(backdropRight, txtRight.value);
+
+        const leftLines = txtLeft.value.split("\n");
+        const rightLines = txtRight.value.split("\n");
+        const izqCompleta = sumarNumeros(txtLeft.value);
+        const derCompleta = sumarNumeros(txtRight.value);
+        const totalHoja = izqCompleta - derCompleta;
+        subLeft.textContent = fmt(izqCompleta);
+        ultimaSumaIzq = izqCompleta;
+
+        const { valorBarra, subDer } = calcularValorBarra(leftLines, rightLines, derCompleta, totalHoja);
+        subRight.textContent = fmt(subDer);
+        progressValue.textContent = fmt(valorBarra);
+
+        if (!tieneFijacion) {
+          totalFijado = totalHoja;
+          totalActual = totalHoja;
+          tieneFijacion = true;
+        }
+
+        if (valorBarra < 0) {
+          totalActual = totalActual + valorBarra;
+        } else if (valorBarra > 0) {
+          totalActual = totalActual + valorBarra;
+        }
+
+        sincronizarAhorroConTotal();
+        actualizarUI(valorBarra);
       }
 
       txtLeft.addEventListener("input", function () { actualizar(false); });
@@ -649,7 +745,11 @@
           txtLeft.value = saved.left || "";
           txtRight.value = saved.right || "";
           topeMax = typeof saved.topeMax === "number" ? saved.topeMax : 0;
-          baselineTotal = typeof saved.baselineTotal === "number" ? saved.baselineTotal : 0;
+          totalFijado = typeof saved.totalFijado === "number" ? saved.totalFijado : 0;
+          totalActual = typeof saved.totalActual === "number" ? saved.totalActual : 0;
+          ahorroAcumulado = typeof saved.ahorroAcumulado === "number" ? saved.ahorroAcumulado : 0;
+          tieneFijacion = Boolean(saved.tieneFijacion);
+          ultimaSumaIzq = typeof saved.ultimaSumaIzq === "number" ? saved.ultimaSumaIzq : sumarNumeros(txtLeft.value);
         }
       } catch (e) {}
 
