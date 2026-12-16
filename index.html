@@ -401,7 +401,7 @@
       const btnReset = document.getElementById("btnReset");
       const btnNext = document.getElementById("btnNext");
 
-      const KEY = "app_folio_v14";
+      const KEY = "app_folio_v15";
       let topeMax = 0;
       let totalFijado = 0;
       let totalActual = 0;
@@ -410,15 +410,17 @@
       let sumaIzqConsolidada = 0;
 
       function fmt(n) {
-        return Number.isInteger(n) ? String(n) : n.toFixed(2);
+        const safe = Number.isFinite(n) ? n : 0;
+        return Number.isInteger(safe) ? String(safe) : safe.toFixed(2);
       }
 
       function parseNum(str) {
-        return parseFloat(String(str).replace(",", "."));
+        const val = parseFloat(String(str).replace(",", "."));
+        return Number.isFinite(val) ? val : 0;
       }
 
       function escapeHtml(str) {
-        return str
+        return String(str || "")
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;");
@@ -441,7 +443,7 @@
       }
 
       function sumarNumeros(texto) {
-        const clean = texto.replace(/§[GR]§/g, "");
+        const clean = String(texto || "").replace(/§[GR]§/g, "");
         const nums = clean.match(/\d+(?:[.,]\d+)?/g);
         if (!nums) return 0;
         return nums.reduce((acc, s) => acc + parseNum(s), 0);
@@ -482,7 +484,7 @@
       }
 
       function renderBackdrop(target, text) {
-        const lines = text.split("\n");
+        const lines = String(text || "").split("\n");
         const html = lines.map((line) => {
           if (line.startsWith("§G§")) {
             return `<span class="col-green">${escapeHtml(line.slice(3))}</span>`;
@@ -598,42 +600,44 @@
       }
 
       function actualizar(fijarTope) {
-        if (fijarTope && hojaCompletamenteVacia()) {
+        try {
+          if (fijarTope && hojaCompletamenteVacia()) {
+            resetearTodoPorCompleto();
+            return;
+          }
+
+          renderBackdrop(backdropLeft, txtLeft.value);
+          renderBackdrop(backdropRight, txtRight.value);
+
+          const leftLines = txtLeft.value.split("\n");
+          const rightLines = txtRight.value.split("\n");
+
+          const izqCompleta = sumarNumeros(txtLeft.value);
+          const derCompleta = sumarNumeros(txtRight.value);
+          const totalHoja = izqCompleta - derCompleta;
+
+          subLeft.textContent = fmt(izqCompleta);
+
+          const { valorBarra, subDer } = calcularValorBarra(leftLines, rightLines, derCompleta, totalHoja);
+          subRight.textContent = fmt(subDer);
+          progressValue.textContent = fmt(valorBarra);
+
+          if (fijarTope) {
+            topeMax = valorBarra > 0 ? valorBarra : 0;
+            totalActual = totalHoja;
+            totalFijado = totalHoja;
+            ahorroAcumulado = 0;
+            tieneFijacion = true;
+            sumaIzqConsolidada = izqCompleta;
+          } else if (!tieneFijacion) {
+            totalActual = totalHoja;
+            sumaIzqConsolidada = izqCompleta;
+          }
+
+          actualizarUI(valorBarra);
+        } catch (err) {
           resetearTodoPorCompleto();
-          return;
         }
-
-        renderBackdrop(backdropLeft, txtLeft.value);
-        renderBackdrop(backdropRight, txtRight.value);
-
-        const leftLines = txtLeft.value.split("\n");
-        const rightLines = txtRight.value.split("\n");
-
-        const izqCompleta = sumarNumeros(txtLeft.value);
-        const derCompleta = sumarNumeros(txtRight.value);
-        const totalHoja = izqCompleta - derCompleta;
-
-        subLeft.textContent = fmt(izqCompleta);
-
-        const { valorBarra, subDer } = calcularValorBarra(leftLines, rightLines, derCompleta, totalHoja);
-        subRight.textContent = fmt(subDer);
-        progressValue.textContent = fmt(valorBarra);
-
-        if (fijarTope) {
-          topeMax = valorBarra > 0 ? valorBarra : 0;
-          totalActual = totalHoja;
-          totalFijado = totalHoja;
-          ahorroAcumulado = 0;
-          tieneFijacion = true;
-          sumaIzqConsolidada = izqCompleta;
-        } else if (!tieneFijacion) {
-          // Antes de fijar, muestra el total vivo de la hoja
-          totalActual = totalHoja;
-          sumaIzqConsolidada = izqCompleta;
-        }
-        // Si ya tieneFijacion, SUMA (+) y RESTA (−) quedan congelados respecto a Total/Ahorro hasta pulsar Next
-
-        actualizarUI(valorBarra);
       }
 
       function operarDesdeTeclado(lado) {
@@ -662,84 +666,83 @@
       }
 
       function procesarNext() {
-        const lines = txtRight.value.split("\n");
-        const range = getActiveRightRange(lines);
+        try {
+          const lines = txtRight.value.split("\n");
+          const range = getActiveRightRange(lines);
 
-        const izqActual = sumarNumeros(txtLeft.value);
-        const deltaSuma = tieneFijacion ? (izqActual - sumaIzqConsolidada) : 0;
+          const izqActual = sumarNumeros(txtLeft.value);
+          const deltaSuma = tieneFijacion ? (izqActual - sumaIzqConsolidada) : 0;
 
-        let sumaRojos = 0;
-        let targetBaseIdx = -1;
-        const indicesAEliminar = new Set();
+          let sumaRojos = 0;
+          let targetBaseIdx = -1;
+          const indicesAEliminar = new Set();
 
-        if (range) {
-          for (let i = range.start; i < range.end; i++) {
-            const line = lines[i];
-            const compressedMatch = line.match(/^\s*(\d+(?:[.,]\d+)?)\s+§R§(\d+(?:[.,]\d+)?)\s*$/);
-            if (compressedMatch) {
-              sumaRojos += parseNum(compressedMatch[2]);
-              if (targetBaseIdx === -1) targetBaseIdx = i;
-            } else if (line.startsWith("§R§")) {
-              sumaRojos += sumarNumeros(line);
-              indicesAEliminar.add(i);
-            } else if (line.trim() !== "" && targetBaseIdx === -1) {
-              targetBaseIdx = i;
+          if (range) {
+            for (let i = range.start; i < range.end; i++) {
+              const line = lines[i];
+              const compressedMatch = line.match(/^\s*(\d+(?:[.,]\d+)?)\s+§R§(\d+(?:[.,]\d+)?)\s*$/);
+              if (compressedMatch) {
+                sumaRojos += parseNum(compressedMatch[2]);
+                if (targetBaseIdx === -1) targetBaseIdx = i;
+              } else if (line.startsWith("§R§")) {
+                sumaRojos += sumarNumeros(line);
+                indicesAEliminar.add(i);
+              } else if (line.trim() !== "" && targetBaseIdx === -1) {
+                targetBaseIdx = i;
+              }
             }
           }
-        }
 
-        const tienePendienteResta = range && sumaRojos > 0 && targetBaseIdx !== -1;
-        const tienePendienteSuma = deltaSuma !== 0;
+          const tienePendienteResta = range && sumaRojos > 0 && targetBaseIdx !== -1;
+          const tienePendienteSuma = deltaSuma !== 0;
 
-        if (!tienePendienteResta && !tienePendienteSuma) return;
+          if (!tienePendienteResta && !tienePendienteSuma) return;
 
-        // Consolidar líneas verdes §G§ en SUMA (+) para marcarlas como ya valoradas
-        if (txtLeft.value.includes("§G§")) {
-          txtLeft.value = txtLeft.value.replace(/§G§/g, "");
-        }
-
-        // Consolidar bloque activo de RESTA (−) si hay gastos rojos pendientes
-        if (tienePendienteResta) {
-          const baseClean = lines[targetBaseIdx].replace(/\s+§R§.*$/, "").trim();
-          lines[targetBaseIdx] = `${baseClean}  §R§${fmt(sumaRojos)}`;
-          const resultLines = lines.filter((_, idx) => !indicesAEliminar.has(idx));
-          txtRight.value = resultLines.join("\n");
-        }
-
-        renderBackdrop(backdropLeft, txtLeft.value);
-        renderBackdrop(backdropRight, txtRight.value);
-
-        const leftLines = txtLeft.value.split("\n");
-        const rightLines = txtRight.value.split("\n");
-        const izqCompleta = sumarNumeros(txtLeft.value);
-        const derCompleta = sumarNumeros(txtRight.value);
-        const totalHoja = izqCompleta - derCompleta;
-        subLeft.textContent = fmt(izqCompleta);
-
-        const { valorBarra, subDer } = calcularValorBarra(leftLines, rightLines, derCompleta, totalHoja);
-        subRight.textContent = fmt(subDer);
-        progressValue.textContent = fmt(valorBarra);
-
-        if (!tieneFijacion) {
-          totalFijado = totalHoja;
-          totalActual = totalHoja;
-          tieneFijacion = true;
-          sumaIzqConsolidada = izqCompleta;
-        } else {
-          // 1) Aplicar variación pendiente de SUMA (+)
-          if (tienePendienteSuma) {
-            totalActual = totalActual + deltaSuma;
-            sumaIzqConsolidada = izqCompleta;
+          if (txtLeft.value.includes("§G§")) {
+            txtLeft.value = txtLeft.value.replace(/§G§/g, "");
           }
 
-          // 2) Aplicar valoración del bloque de RESTA (−) si se procesó
           if (tienePendienteResta) {
-            totalActual = totalActual + valorBarra;
+            const baseClean = lines[targetBaseIdx].replace(/\s+§R§.*$/, "").trim();
+            lines[targetBaseIdx] = `${baseClean}  §R§${fmt(sumaRojos)}`;
+            const resultLines = lines.filter((_, idx) => !indicesAEliminar.has(idx));
+            txtRight.value = resultLines.join("\n");
           }
-        }
 
-        sincronizarAhorroConTotal();
-        actualizarUI(valorBarra);
+          renderBackdrop(backdropLeft, txtLeft.value);
+          renderBackdrop(backdropRight, txtRight.value);
+
+          const leftLines = txtLeft.value.split("\n");
+          const rightLines = txtRight.value.split("\n");
+          const izqCompleta = sumarNumeros(txtLeft.value);
+          const derCompleta = sumarNumeros(txtRight.value);
+          const totalHoja = izqCompleta - derCompleta;
+          subLeft.textContent = fmt(izqCompleta);
+
+          const { valorBarra, subDer } = calcularValorBarra(leftLines, rightLines, derCompleta, totalHoja);
+          subRight.textContent = fmt(subDer);
+          progressValue.textContent = fmt(valorBarra);
+
+          if (!tieneFijacion) {
+            totalFijado = totalHoja;
+            totalActual = totalHoja;
+            tieneFijacion = true;
+            sumaIzqConsolidada = izqCompleta;
+          } else {
+            if (tienePendienteSuma) {
+              totalActual = totalActual + deltaSuma;
+              sumaIzqConsolidada = izqCompleta;
+            }
+            if (tienePendienteResta) {
+              totalActual = totalActual + valorBarra;
+            }
+          }
+
+          sincronizarAhorroConTotal();
+          actualizarUI(valorBarra);
+        } catch (err) {
+          actualizar(false);
+        }
       }
 
       txtLeft.addEventListener("input", function () { actualizar(false); });
@@ -753,18 +756,25 @@
       btnNext.addEventListener("click", procesarNext);
 
       try {
-        const saved = JSON.parse(localStorage.getItem(KEY));
-        if (saved) {
-          txtLeft.value = saved.left || "";
-          txtRight.value = saved.right || "";
-          topeMax = typeof saved.topeMax === "number" ? saved.topeMax : 0;
-          totalFijado = typeof saved.totalFijado === "number" ? saved.totalFijado : 0;
-          totalActual = typeof saved.totalActual === "number" ? saved.totalActual : 0;
-          ahorroAcumulado = typeof saved.ahorroAcumulado === "number" ? saved.ahorroAcumulado : 0;
-          tieneFijacion = Boolean(saved.tieneFijacion);
-          sumaIzqConsolidada = typeof saved.sumaIzqConsolidada === "number" ? saved.sumaIzqConsolidada : sumarNumeros(txtLeft.value);
+        const raw = localStorage.getItem(KEY);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved && typeof saved === "object") {
+            txtLeft.value = typeof saved.left === "string" ? saved.left : "";
+            txtRight.value = typeof saved.right === "string" ? saved.right : "";
+            topeMax = typeof saved.topeMax === "number" && Number.isFinite(saved.topeMax) ? saved.topeMax : 0;
+            totalFijado = typeof saved.totalFijado === "number" && Number.isFinite(saved.totalFijado) ? saved.totalFijado : 0;
+            totalActual = typeof saved.totalActual === "number" && Number.isFinite(saved.totalActual) ? saved.totalActual : 0;
+            ahorroAcumulado = typeof saved.ahorroAcumulado === "number" && Number.isFinite(saved.ahorroAcumulado) ? saved.ahorroAcumulado : 0;
+            tieneFijacion = Boolean(saved.tieneFijacion);
+            sumaIzqConsolidada = typeof saved.sumaIzqConsolidada === "number" && Number.isFinite(saved.sumaIzqConsolidada)
+              ? saved.sumaIzqConsolidada
+              : sumarNumeros(txtLeft.value);
+          }
         }
-      } catch (e) {}
+      } catch (e) {
+        resetearTodoPorCompleto();
+      }
 
       actualizar(false);
     })();
